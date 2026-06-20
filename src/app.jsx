@@ -8,6 +8,7 @@ const PAGE_TITLES = {
   vacations: 'Отпуска',
   my_vacations: 'Мои отпуска',
   my_benefits: 'Мои льготы',
+  my_profile: 'Моя карточка',
   statistics: 'Статистика',
   changelog: 'Журнал изменений',
   notifications: 'Уведомления',
@@ -77,6 +78,9 @@ function App() {
     case 'vacations':     pageEl = <PageVacations />; break;
     case 'my_vacations':  pageEl = <PageMyVacations />; break;
     case 'my_benefits':   pageEl = <PageMyBenefits />; break;
+    case 'my_profile':    pageEl = session.user && session.user.employeeId
+      ? <PageEmployeeCard id={session.user.employeeId} onBack={() => setPage('dashboard')} />
+      : <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-dim)' }}>Учётная запись не привязана к сотруднику.</div>; break;
     case 'statistics':    pageEl = <PageStatistics />; break;
     case 'changelog':     pageEl = <PageChangelog search={search} />; break;
     case 'notifications': pageEl = <PageNotifications notifs={notifs} setNotifs={setNotifs} />; break;

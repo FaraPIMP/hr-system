@@ -32,15 +32,17 @@ function PageDashboard({ onNav }) {
   if (!stats || !biz) return <Spinner />;
 
   const today = stats.today || {};
-  const totalEmp = biz.totalEmployees || today.total || 0;
-  const onSite = (today.online || 0) + (today.away || 0);
-  const presencePct = totalEmp > 0 ? Math.round(onSite / totalEmp * 100) : 0;
+  const totalEmp = Number(biz.totalEmployees || today.total || 0);
+  const reportedOnSite = Number(today.online || 0) + Number(today.away || 0);
+  const onSite = totalEmp > 0 ? Math.min(reportedOnSite, totalEmp) : reportedOnSite;
+  const offSite = totalEmp > 0 ? Math.max(totalEmp - onSite, 0) : Number(today.off_count || 0);
+  const presencePct = totalEmp > 0 ? Math.min(100, Math.round(onSite / totalEmp * 100)) : 0;
   const circumference = 2 * Math.PI * 58;
   const dashOffset = circumference * (1 - presencePct / 100);
   const maxDeptCount = depts.reduce((m, d) => Math.max(m, d.count), 1);
 
   const birthdays = biz.birthdaysToday || [];
-  const hired = biz.hiredRecent || [];
+  const hired = (biz.hiredRecent || []).slice(0, 3);
 
   const topStats = [
     { label: 'Активные сотрудники', value: totalEmp, meta: 'всего в штате' },
@@ -98,26 +100,21 @@ function PageDashboard({ onNav }) {
               Новых сотрудников за месяц не было
             </div>
           ) : (
-            <table className="att-table">
-              <thead>
-                <tr>
-                  <th>ФИО</th>
-                  <th>Должность</th>
-                  <th>Отдел</th>
-                  <th style={{ width: 110 }}>Принят</th>
-                </tr>
-              </thead>
-              <tbody>
-                {hired.map(h => (
-                  <tr key={h.id}>
-                    <td><b>{h.name}</b></td>
-                    <td style={{ color: 'var(--text-dim)' }}>{h.role || '—'}</td>
-                    <td style={{ color: 'var(--text-dim)' }}>{h.dept || '—'}</td>
-                    <td>{fmtDate(h.hireDate)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="hired-list">
+              {hired.map(h => (
+                <div className="hired-row" key={h.id}>
+                  <div className="emp-avatar" style={{ background: avatarColor(h.id) }}>{initials(h.name)}</div>
+                  <div className="hired-main">
+                    <div className="hired-name">{h.name}</div>
+                    <div className="hired-meta">
+                      <span>{h.role || '—'}</span>
+                      <span>{h.dept || '—'}</span>
+                    </div>
+                  </div>
+                  <div className="hired-date">{fmtDate(h.hireDate)}</div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -220,7 +217,7 @@ function PageDashboard({ onNav }) {
             </div>
             <div className="presence-legend">
               <span>Присутствуют: <b>{onSite}</b></span>
-              <span className="neg">Отсутствуют: <b>{today.off_count || 0}</b></span>
+              <span className="neg">Отсутствуют: <b>{offSite}</b></span>
             </div>
           </div>
         </div>

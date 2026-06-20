@@ -8,6 +8,7 @@ const { logChanges } = require('../changeLogger');
 const { notify } = require('../notify');
 
 const PHOTOS_DIR = path.join(__dirname, '..', 'uploads', 'photos');
+const PHOTO_LIMIT_BYTES = 15 * 1024 * 1024;
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, PHOTOS_DIR),
@@ -19,7 +20,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: PHOTO_LIMIT_BYTES },
   fileFilter: (req, file, cb) => {
     if (file.mimetype === 'image/jpeg' || file.mimetype === 'image/png') {
       cb(null, true);
@@ -28,6 +29,16 @@ const upload = multer({
     }
   },
 });
+
+async function canUploadEmployeePhoto(req, employeeId) {
+  const roles = (req.user && req.user.roles) || [];
+  if (roles.includes('admin') || roles.includes('hr')) return true;
+  const [rows] = await pool.query(
+    'SELECT employee_id FROM users WHERE id = ? AND is_active = 1',
+    [req.user.sub]
+  );
+  return rows.length && Number(rows[0].employee_id) === Number(employeeId);
+}
 
 const BASE_QUERY = `
   SELECT
@@ -288,11 +299,23 @@ router.delete('/:id', authRequired, requireRole('admin', 'hr'), async (req, res)
   }
 });
 
-router.post('/:id/photo', authRequired, requireRole('admin', 'hr'), (req, res) => {
+router.post('/:id/photo', authRequired, async (req, res) => {
+  let employeeId;
+  try {
+    employeeId = parseInt(req.params.id);
+    if (!employeeId) return res.status(400).json({ error: 'Некорректный ID сотрудника' });
+    if (!(await canUploadEmployeePhoto(req, employeeId))) {
+      return res.status(403).json({ error: 'Можно менять только своё фото' });
+    }
+  } catch (e) {
+    console.error('POST /employees/:id/photo access:', e);
+    return res.status(500).json({ error: e.message });
+  }
+
   upload.single('photo')(req, res, async (err) => {
     if (err) {
       let msg = err.message;
-      if (err.code === 'LIMIT_FILE_SIZE') msg = 'Файл больше 5MB';
+      if (err.code === 'LIMIT_FILE_SIZE') msg = 'Файл больше 15MB';
       return res.status(400).json({ error: msg });
     }
     try {
@@ -301,7 +324,7 @@ router.post('/:id/photo', authRequired, requireRole('admin', 'hr'), (req, res) =
       const photoPath = `/uploads/photos/${req.file.filename}`;
       const [r] = await pool.query(
         'UPDATE employees SET photo = ? WHERE id = ?',
-        [photoPath, req.params.id]
+        [photoPath, employeeId]
       );
       if (!r.affectedRows) return res.status(404).json({ error: 'Сотрудник не найден' });
 

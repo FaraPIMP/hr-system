@@ -43,6 +43,7 @@ function Sidebar({ page, onNav, notifCount, onLogout }) {
       { id: 'vacations', label: 'Отпуска', icon: 'calendar', roles: ['admin', 'hr', 'manager'] },
     ]},
     { title: 'Мой кабинет', items: [
+      { id: 'my_profile', label: 'Моя карточка', icon: 'users', roles: ['employee', 'manager', 'hr', 'admin'] },
       { id: 'my_vacations', label: 'Мои отпуска', icon: 'calendar', roles: ['employee', 'manager', 'hr', 'admin'] },
       { id: 'my_benefits', label: 'Мои льготы', icon: 'box', roles: ['employee', 'manager', 'hr', 'admin'] },
     ]},

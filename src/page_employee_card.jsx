@@ -86,7 +86,9 @@ function PageEmployeeCard({ id, onBack }) {
   const [history, setHistory] = useState(null);
   const fileInputRef = useRef();
 
+  const sessionEmployeeId = window.SESSION && window.SESSION.user && window.SESSION.user.employeeId;
   const canEdit = hasRole('admin', 'hr');
+  const canUploadPhoto = canEdit || Number(sessionEmployeeId) === Number(id);
 
   useEffect(() => {
     api.get('employees/' + id).then(setEmp).catch(() => {});
@@ -190,7 +192,7 @@ function PageEmployeeCard({ id, onBack }) {
               ? <img src={emp.photo + '?t=' + photoBust} alt="" />
               : <span>{initials(emp.name)}</span>}
           </div>
-          {canEdit && (
+          {canUploadPhoto && (
             <button className="btn" onClick={onPickFile} disabled={photoUploading} style={{ marginTop: 10, width: '100%', justifyContent: 'center' }}>
               {photoUploading ? 'Загрузка…' : 'Загрузить фото'}
             </button>

@@ -55,7 +55,7 @@ function PageVacations() {
     vacByEmp[v.employeeId].push(v);
   });
 
-  const displayEmps = employees.slice(0, 14);
+  const displayEmps = employees;
 
   return (
     <div className="fade-in">
@@ -73,13 +73,14 @@ function PageVacations() {
       {loading ? <Spinner /> : (
         <div className="vac-grid">
           <div className="card vac-calendar">
-            <div
-              className="cal-grid"
-              style={{
-                '--calendar-days': daysInMonth,
-                '--calendar-min-width': `${160 + daysInMonth * 18}px`,
-              }}
-            >
+            <div className="vac-calendar-scroll">
+              <div
+                className="cal-grid"
+                style={{
+                  '--calendar-days': daysInMonth,
+                  '--calendar-min-width': `${160 + daysInMonth * 18}px`,
+                }}
+              >
               <div className="cal-header-cell" style={{ textAlign: 'left', paddingLeft: 10 }}>Сотрудник</div>
               {days.map(d => (
                 <div key={d} className={'cal-header-cell ' + (isWeekend(d) ? 'weekend' : '')}>{d}</div>
@@ -120,6 +121,7 @@ function PageVacations() {
                   </React.Fragment>
                 );
               })}
+              </div>
             </div>
 
             <div style={{ display: 'flex', gap: 20, marginTop: 20, fontSize: 11.5, color: 'var(--text-dim)' }}>

@@ -95,6 +95,9 @@ function EmployeeDashboard({ onNav }) {
       <div className="card" style={{ marginTop: 16 }}>
         <div className="card-title" style={{ marginBottom: 12 }}>Быстрые действия</div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn" onClick={() => onNav('my_profile')}>
+            <Ic.users /> Моя карточка
+          </button>
           <button className="btn primary" onClick={() => onNav('my_vacations')}>
             <Ic.calendar /> Подать заявку на отпуск
           </button>

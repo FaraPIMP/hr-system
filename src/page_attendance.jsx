@@ -135,10 +135,7 @@ function PageAttendance({ search }) {
                 <>
                   <span className="tag">Не отмечался</span>
                   {canMarkAttendance && <button className="btn primary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => {
-                    const now = new Date();
-                    const scheduleStart = new Date(now); scheduleStart.setHours(9, 0, 0, 0);
-                    const isLate = now > scheduleStart;
-                    api.post('attendance/checkin', { employee_id: r.employeeId, is_late: isLate })
+                    api.post('attendance/checkin', { employee_id: r.employeeId })
                       .then(() => load(date))
                       .catch(err => alert(err.error || 'Не удалось отметить приход'));
                   }}>Отметить приход</button>}

@@ -1,28 +1,22 @@
-# Dependencies
 **/node_modules/
 
-# Local configuration and secrets
 .env
 **/.env
 !**/.env.example
 
-# Runtime data
 server/uploads/*
 !server/uploads/.gitkeep
 *.log
 
-# Test and browser artifacts
 .playwright-mcp/
 playwright-report/
 test-results/
 
-# Editors and operating systems
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
 
-# Temporary files
 *.tmp
 *.bak
 *.swp

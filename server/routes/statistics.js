@@ -3,6 +3,29 @@ const ExcelJS = require('exceljs');
 const db = require('../db');
 const { authRequired, requireRole } = require('../auth');
 
+function scheduleJoins(employeeAlias, deptAlias = 'ds', globalAlias = 'gs') {
+  return `
+    LEFT JOIN work_schedules ${deptAlias} ON ${deptAlias}.id = (
+      SELECT ws.id
+        FROM work_schedules ws
+       WHERE ws.department_id = ${employeeAlias}.department_id
+       ORDER BY ws.id DESC
+       LIMIT 1
+    )
+    LEFT JOIN work_schedules ${globalAlias} ON ${globalAlias}.id = (
+      SELECT ws.id
+        FROM work_schedules ws
+       WHERE ws.department_id IS NULL
+       ORDER BY ws.id DESC
+       LIMIT 1
+    )
+  `;
+}
+
+function scheduleStart(deptAlias = 'ds', globalAlias = 'gs') {
+  return `COALESCE(${deptAlias}.start_time, ${globalAlias}.start_time, '09:00:00')`;
+}
+
 async function buildStatistics(userId) {
   const [totals] = await db.query(`
     SELECT COUNT(*) AS total FROM employees WHERE fire_date IS NULL
@@ -30,9 +53,11 @@ async function buildStatistics(userId) {
   `);
 
   const [lateStats] = await db.query(`
-    SELECT AVG(TIMESTAMPDIFF(MINUTE, '09:00:00', TIME(a.check_in))) AS avg_late_minutes
+    SELECT AVG(TIME_TO_SEC(TIMEDIFF(TIME(a.check_in), ${scheduleStart()})) / 60) AS avg_late_minutes
     FROM attendance a
-    WHERE a.is_late = 1
+    JOIN employees e ON e.id = a.employee_id
+    ${scheduleJoins('e')}
+    WHERE TIME(a.check_in) > ${scheduleStart()}
       AND a.check_in >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
   `);
 
@@ -58,8 +83,8 @@ async function buildStatistics(userId) {
     const ci = new Date(r.check_in);
     const co = r.check_out
       ? new Date(r.check_out)
-      : new Date(ci.getTime() + 8 * 3600 * 1000); // если ещё на работе — считаем 8 часов
-    const dow = (ci.getDay() + 6) % 7; // 0=Пн, 6=Вс
+      : new Date(ci.getTime() + 8 * 3600 * 1000);
+    const dow = (ci.getDay() + 6) % 7;
     const startH = ci.getHours();
     const endH = Math.max(startH, Math.min(23, co.getHours()));
     for (let h = startH; h <= endH; h++) {
@@ -116,7 +141,7 @@ async function buildStatistics(userId) {
     WHERE e.fire_date IS NULL
       AND e.hire_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
     ORDER BY e.hire_date DESC
-    LIMIT 10
+    LIMIT 3
   `);
 
   const [unread] = await db.query(

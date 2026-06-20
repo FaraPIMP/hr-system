@@ -3,6 +3,33 @@ const ExcelJS = require('exceljs');
 const pool = require('../db');
 const { authRequired, requireRole } = require('../auth');
 
+function scheduleJoins(employeeAlias, deptAlias = 'ds', globalAlias = 'gs') {
+  return `
+    LEFT JOIN work_schedules ${deptAlias} ON ${deptAlias}.id = (
+      SELECT ws.id
+        FROM work_schedules ws
+       WHERE ws.department_id = ${employeeAlias}.department_id
+       ORDER BY ws.id DESC
+       LIMIT 1
+    )
+    LEFT JOIN work_schedules ${globalAlias} ON ${globalAlias}.id = (
+      SELECT ws.id
+        FROM work_schedules ws
+       WHERE ws.department_id IS NULL
+       ORDER BY ws.id DESC
+       LIMIT 1
+    )
+  `;
+}
+
+function scheduleStart(deptAlias = 'ds', globalAlias = 'gs') {
+  return `COALESCE(${deptAlias}.start_time, ${globalAlias}.start_time, '09:00:00')`;
+}
+
+function scheduleEnd(deptAlias = 'ds', globalAlias = 'gs') {
+  return `COALESCE(${deptAlias}.end_time, ${globalAlias}.end_time, '18:00:00')`;
+}
+
 async function fetchAttendanceForDate(date) {
   const [rows] = await pool.query(`
     SELECT
@@ -17,11 +44,26 @@ async function fetchAttendanceForDate(date) {
       a.check_in,
       a.check_out,
       a.is_late,
-      a.note
+      a.note,
+      COALESCE(ds.name, gs.name, 'Стандартный график') AS schedule_name,
+      ${scheduleStart()} AS schedule_start,
+      ${scheduleEnd()} AS schedule_end,
+      CASE
+        WHEN a.id IS NOT NULL AND TIME(a.check_in) > ${scheduleStart()} THEN 1
+        ELSE 0
+      END AS calculated_is_late
     FROM employees e
     LEFT JOIN departments d ON e.department_id = d.id
     LEFT JOIN positions p ON e.position_id = p.id
-    LEFT JOIN attendance a ON a.employee_id = e.id AND DATE(a.check_in) = ?
+    ${scheduleJoins('e')}
+    LEFT JOIN attendance a ON a.id = (
+      SELECT a2.id
+        FROM attendance a2
+       WHERE a2.employee_id = e.id
+         AND DATE(a2.check_in) = ?
+       ORDER BY (a2.check_out IS NULL) DESC, a2.check_in DESC, a2.id DESC
+       LIMIT 1
+    )
     WHERE e.fire_date IS NULL
     ORDER BY e.last_name, e.first_name
   `, [date]);
@@ -49,8 +91,11 @@ async function fetchAttendanceForDate(date) {
       attendanceId: r.attendance_id,
       checkIn: checkInDt ? checkInDt.toTimeString().slice(0, 5) : null,
       checkOut: checkOutDt ? checkOutDt.toTimeString().slice(0, 5) : null,
-      isLate: !!r.is_late,
+      isLate: !!r.calculated_is_late,
       note: r.note,
+      scheduleName: r.schedule_name,
+      scheduleStart: r.schedule_start,
+      scheduleEnd: r.schedule_end,
       hoursWorked,
       status,
     };
@@ -106,14 +151,14 @@ router.get('/export', authRequired, requireRole('admin', 'hr'), async (req, res)
     headerRow.font = { bold: true };
 
     sheet.columns = [
-      { width: 32 }, // ФИО
-      { width: 22 }, // Должность
-      { width: 22 }, // Отдел
-      { width: 12 }, // Приход
-      { width: 12 }, // Уход
-      { width: 18 }, // Часов отработано
-      { width: 14 }, // Опоздание
-      { width: 16 }, // Статус
+      { width: 32 },
+      { width: 22 },
+      { width: 22 },
+      { width: 12 },
+      { width: 12 },
+      { width: 18 },
+      { width: 14 },
+      { width: 16 },
     ];
 
     for (const r of data) {
@@ -153,8 +198,10 @@ router.get('/stats', authRequired, async (req, res) => {
         MIN(DAYOFWEEK(a.check_in)) AS day_num,
         DATE(a.check_in) AS day,
         COUNT(DISTINCT a.employee_id) AS present,
-        SUM(a.is_late) AS late
+        COUNT(DISTINCT CASE WHEN TIME(a.check_in) > ${scheduleStart()} THEN a.employee_id END) AS late
       FROM attendance a
+      JOIN employees e ON e.id = a.employee_id
+      ${scheduleJoins('e')}
       WHERE a.check_in >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
       GROUP BY DATE(a.check_in)
       ORDER BY day
@@ -162,17 +209,40 @@ router.get('/stats', authRequired, async (req, res) => {
 
     const [today] = await pool.query(`
       SELECT
-        COUNT(DISTINCT e.id) AS total,
-        SUM(a.employee_id IS NOT NULL AND a.check_out IS NULL) AS online,
-        SUM(a.employee_id IS NOT NULL AND a.check_out IS NOT NULL) AS away,
-        SUM(a.employee_id IS NULL) AS off_count,
-        SUM(a.is_late) AS late_count
+        COUNT(*) AS total,
+        SUM(CASE WHEN ta.employee_id IS NOT NULL AND ta.has_open = 1 THEN 1 ELSE 0 END) AS online,
+        SUM(CASE WHEN ta.employee_id IS NOT NULL AND ta.has_open = 0 THEN 1 ELSE 0 END) AS away,
+        SUM(CASE WHEN ta.employee_id IS NULL THEN 1 ELSE 0 END) AS off_count,
+        SUM(CASE WHEN COALESCE(ta.is_late, 0) = 1 THEN 1 ELSE 0 END) AS late_count
       FROM employees e
-      LEFT JOIN attendance a ON a.employee_id = e.id AND DATE(a.check_in) = CURDATE()
+      LEFT JOIN (
+        SELECT
+          a.employee_id,
+          MAX(a.check_out IS NULL) AS has_open,
+          MAX(TIME(a.check_in) > ${scheduleStart('ads', 'ags')}) AS is_late
+        FROM attendance a
+        JOIN employees ae ON ae.id = a.employee_id
+        ${scheduleJoins('ae', 'ads', 'ags')}
+        WHERE DATE(a.check_in) = CURDATE()
+        GROUP BY a.employee_id
+      ) ta ON ta.employee_id = e.id
       WHERE e.fire_date IS NULL
     `);
 
-    res.json({ week, today: today[0] });
+    res.json({
+      week: week.map(d => ({
+        ...d,
+        present: Number(d.present) || 0,
+        late: Number(d.late) || 0,
+      })),
+      today: {
+        total: Number(today[0].total) || 0,
+        online: Number(today[0].online) || 0,
+        away: Number(today[0].away) || 0,
+        off_count: Number(today[0].off_count) || 0,
+        late_count: Number(today[0].late_count) || 0,
+      },
+    });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -180,14 +250,17 @@ router.get('/stats', authRequired, async (req, res) => {
 
 router.post('/checkin', authRequired, async (req, res) => {
   try {
-    const { employee_id, is_late, note } = req.body || {};
+    const { employee_id, note } = req.body || {};
     const employeeId = parseInt(employee_id);
     if (!employeeId) {
       return res.status(400).json({ error: 'employee_id обязателен' });
     }
 
     const [employees] = await pool.query(
-      'SELECT id FROM employees WHERE id = ? AND fire_date IS NULL',
+      `SELECT e.id, TIME(NOW()) > ${scheduleStart()} AS is_late
+         FROM employees e
+         ${scheduleJoins('e')}
+        WHERE e.id = ? AND e.fire_date IS NULL`,
       [employeeId]
     );
     if (!employees.length) {
@@ -210,7 +283,7 @@ router.post('/checkin', authRequired, async (req, res) => {
 
     const [result] = await pool.query(
       `INSERT INTO attendance (employee_id, check_in, is_late, note) VALUES (?, NOW(), ?, ?)`,
-      [employeeId, is_late ? 1 : 0, note || null]
+      [employeeId, Number(employees[0].is_late) ? 1 : 0, note || null]
     );
 
     await pool.query(
