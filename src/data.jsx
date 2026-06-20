@@ -1,3 +1,25 @@
+const SESSION_STORAGE_KEY = 'hr-session';
+
+function loadStoredSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+    return null;
+  }
+}
+
+function setAppSession(session) {
+  window.SESSION = session || null;
+  if (session) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  else localStorage.removeItem(SESSION_STORAGE_KEY);
+}
+
+if (!window.SESSION) {
+  window.SESSION = loadStoredSession();
+}
+
 function authHeaders() {
   const s = window.SESSION;
   if (!s) return {};
@@ -9,7 +31,7 @@ function authHeaders() {
 
 function handle(r) {
   if (r.status === 401) {
-    window.SESSION = null;
+    setAppSession(null);
     window.location.reload();
     return Promise.reject(new Error('401'));
   }
@@ -90,6 +112,7 @@ function hasRole(...rs) {
 }
 
 window.api = api;
+window.setAppSession = setAppSession;
 window.initials = initials;
 window.avatarColor = avatarColor;
 window.fmtDate = fmtDate;

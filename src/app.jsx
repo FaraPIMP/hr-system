@@ -19,10 +19,13 @@ function App() {
   const [page, setPage] = useState(() => localStorage.getItem('hr-page') || 'dashboard');
   const [search, setSearch] = useState('');
   const [notifs, setNotifs] = useState([]);
-  const [tweaks, setTweaks] = useState({ theme: (window.TWEAK_DEFAULTS && window.TWEAK_DEFAULTS.theme) || 'dark' });
+  const [tweaks, setTweaks] = useState({
+    theme: localStorage.getItem('hr-theme') || (window.TWEAK_DEFAULTS && window.TWEAK_DEFAULTS.theme) || 'dark',
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', tweaks.theme);
+    localStorage.setItem('hr-theme', tweaks.theme);
   }, [tweaks]);
 
   useEffect(() => {
@@ -49,15 +52,23 @@ function App() {
   }
 
   const unreadCount = notifs.filter(n => n.unread).length;
+  const roles = session.roles || [];
+  const employeeOnly = roles.includes('employee') && !roles.some(r => ['admin', 'hr', 'manager'].includes(r));
 
   const updateTweaks = (t) => {
     setTweaks(t);
     document.documentElement.setAttribute('data-theme', t.theme);
   };
 
+  const logout = async () => {
+    try { await api.post('auth/logout', {}); } catch (_) {}
+    setAppSession(null);
+    setSession(null);
+  };
+
   let pageEl = null;
   switch (page) {
-    case 'dashboard':     pageEl = <PageDashboard onNav={setPage} />; break;
+    case 'dashboard':     pageEl = employeeOnly ? <EmployeeDashboard onNav={setPage} /> : <PageDashboard onNav={setPage} />; break;
     case 'employees':     pageEl = <PageEmployees search={search} />; break;
     case 'departments':   pageEl = <PageDepartments search={search} />; break;
     case 'positions':     pageEl = <PagePositions search={search} />; break;
@@ -70,21 +81,22 @@ function App() {
     case 'changelog':     pageEl = <PageChangelog search={search} />; break;
     case 'notifications': pageEl = <PageNotifications notifs={notifs} setNotifs={setNotifs} />; break;
     case 'users':         pageEl = <PageUsers />; break;
-    default:              pageEl = <PageDashboard onNav={setPage} />;
+    default:              pageEl = employeeOnly ? <EmployeeDashboard onNav={setPage} /> : <PageDashboard onNav={setPage} />;
   }
 
   return (
     <div className="app">
-      <Sidebar page={page} onNav={setPage} notifCount={unreadCount} />
+      <Sidebar page={page} onNav={setPage} notifCount={unreadCount} onLogout={logout} />
       <div className="main">
         <Topbar
-          title={PAGE_TITLES[page]}
+          title={employeeOnly && page === 'dashboard' ? 'Мой кабинет' : PAGE_TITLES[page]}
           search={search}
           setSearch={setSearch}
           theme={tweaks.theme}
           toggleTheme={() => updateTweaks({ ...tweaks, theme: tweaks.theme === 'dark' ? 'light' : 'dark' })}
           onBell={() => setPage('notifications')}
           notifCount={unreadCount}
+          onLogout={logout}
         />
         <div className="content" key={page}>
           {pageEl}

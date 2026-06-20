@@ -92,6 +92,15 @@ function fmtD(d) {
   return `${pad2(dt.getDate())}.${pad2(dt.getMonth() + 1)}.${dt.getFullYear()}`;
 }
 
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year
+    && d.getUTCMonth() === month - 1
+    && d.getUTCDate() === day;
+}
+
 router.get('/', authRequired, async (req, res) => {
   try {
     let { year, month, employee, status } = req.query;
@@ -185,6 +194,12 @@ router.post('/', authRequired, async (req, res) => {
     if (!start_date || !end_date) {
       return res.status(400).json({ error: 'Даты обязательны' });
     }
+    if (!isValidIsoDate(start_date) || !isValidIsoDate(end_date)) {
+      return res.status(400).json({ error: 'Некорректный формат даты' });
+    }
+    if (end_date < start_date) {
+      return res.status(400).json({ error: 'Дата окончания не может быть раньше даты начала' });
+    }
 
     if (!hasAnyRole(req, 'admin', 'hr', 'manager')) {
       employee_id = await getOwnEmployeeId(req.user.sub);
@@ -194,6 +209,27 @@ router.post('/', authRequired, async (req, res) => {
     }
     if (!employee_id) {
       return res.status(400).json({ error: 'employee_id обязателен' });
+    }
+
+    const [employees] = await pool.query(
+      'SELECT id FROM employees WHERE id = ? AND fire_date IS NULL',
+      [employee_id]
+    );
+    if (!employees.length) {
+      return res.status(404).json({ error: 'Активный сотрудник не найден' });
+    }
+
+    const [overlaps] = await pool.query(
+      `SELECT id FROM vacation_requests
+        WHERE employee_id = ?
+          AND status IN ('pending', 'approved')
+          AND start_date <= ?
+          AND end_date >= ?
+        LIMIT 1`,
+      [employee_id, end_date, start_date]
+    );
+    if (overlaps.length) {
+      return res.status(409).json({ error: 'На выбранные даты уже есть заявка или утверждённый отпуск' });
     }
 
     const [result] = await pool.query(
@@ -264,6 +300,9 @@ router.patch('/:id/approve', authRequired, async (req, res) => {
     const [oldRows] = await pool.query('SELECT * FROM vacation_requests WHERE id = ?', [id]);
     if (!oldRows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const oldRow = oldRows[0];
+    if (oldRow.status !== 'pending') {
+      return res.status(409).json({ error: 'Решение по этой заявке уже принято' });
+    }
 
     const approverEmployeeId = await getOwnEmployeeId(req.user.sub);
 
@@ -307,6 +346,9 @@ router.patch('/:id/reject', authRequired, async (req, res) => {
     const [oldRows] = await pool.query('SELECT * FROM vacation_requests WHERE id = ?', [id]);
     if (!oldRows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const oldRow = oldRows[0];
+    if (oldRow.status !== 'pending') {
+      return res.status(409).json({ error: 'Решение по этой заявке уже принято' });
+    }
 
     const approverEmployeeId = await getOwnEmployeeId(req.user.sub);
 

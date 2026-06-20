@@ -195,7 +195,7 @@ function AddEmployeeWizard({ depts, positions, onClose, onCreated }) {
   const stepTitles = ['Персональные данные', 'Трудоустройство', 'Учётная запись'];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal wizard-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <div className="modal-title">Новый сотрудник</div>
@@ -299,7 +299,7 @@ function AddEmployeeWizard({ depts, positions, onClose, onCreated }) {
             </div>
             <div className="field">
               <label>Пароль *</label>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="credential-row">
                 <input
                   type="text"
                   value={f.password}
@@ -333,7 +333,6 @@ function AddEmployeeWizard({ depts, positions, onClose, onCreated }) {
         {error && <div className="wizard-error">{error}</div>}
 
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Отмена</button>
           <div style={{ flex: 1 }} />
           {step > 1 && <button className="btn" onClick={back}>Назад</button>}
           {step < 3 && (

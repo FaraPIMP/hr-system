@@ -180,10 +180,37 @@ router.get('/stats', authRequired, async (req, res) => {
 
 router.post('/checkin', authRequired, async (req, res) => {
   try {
-    const { employee_id, is_late, note } = req.body;
+    const { employee_id, is_late, note } = req.body || {};
+    const employeeId = parseInt(employee_id);
+    if (!employeeId) {
+      return res.status(400).json({ error: 'employee_id обязателен' });
+    }
+
+    const [employees] = await pool.query(
+      'SELECT id FROM employees WHERE id = ? AND fire_date IS NULL',
+      [employeeId]
+    );
+    if (!employees.length) {
+      return res.status(404).json({ error: 'Активный сотрудник не найден' });
+    }
+
+    const [existing] = await pool.query(
+      `SELECT id, check_out FROM attendance
+        WHERE employee_id = ? AND DATE(check_in) = CURDATE()
+        ORDER BY id DESC LIMIT 1`,
+      [employeeId]
+    );
+    if (existing.length) {
+      return res.status(409).json({
+        error: existing[0].check_out
+          ? 'Сотрудник уже отмечался сегодня'
+          : 'Приход сотрудника уже отмечен',
+      });
+    }
+
     const [result] = await pool.query(
       `INSERT INTO attendance (employee_id, check_in, is_late, note) VALUES (?, NOW(), ?, ?)`,
-      [employee_id, is_late ? 1 : 0, note || null]
+      [employeeId, is_late ? 1 : 0, note || null]
     );
 
     await pool.query(
@@ -200,13 +227,26 @@ router.post('/checkin', authRequired, async (req, res) => {
 
 router.post('/checkout', authRequired, async (req, res) => {
   try {
-    const { attendance_id } = req.body;
-    await pool.query(`UPDATE attendance SET check_out = NOW() WHERE id = ?`, [attendance_id]);
+    const attendanceId = parseInt(req.body && req.body.attendance_id);
+    if (!attendanceId) {
+      return res.status(400).json({ error: 'attendance_id обязателен' });
+    }
+
+    const [result] = await pool.query(
+      `UPDATE attendance SET check_out = NOW() WHERE id = ? AND check_out IS NULL`,
+      [attendanceId]
+    );
+    if (!result.affectedRows) {
+      const [rows] = await pool.query('SELECT id FROM attendance WHERE id = ?', [attendanceId]);
+      return res.status(rows.length ? 409 : 404).json({
+        error: rows.length ? 'Уход уже был отмечен' : 'Запись посещения не найдена',
+      });
+    }
 
     await pool.query(
       `INSERT INTO change_logs (user_id, changed_at, table_name, record_id, field_name, old_value, new_value)
        VALUES (?, NOW(), 'attendance', ?, 'check_out', NULL, ?)`,
-      [req.user.sub, attendance_id, new Date().toISOString()]
+      [req.user.sub, attendanceId, new Date().toISOString()]
     );
 
     res.json({ ok: true });

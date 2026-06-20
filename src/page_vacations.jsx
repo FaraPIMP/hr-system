@@ -73,7 +73,13 @@ function PageVacations() {
       {loading ? <Spinner /> : (
         <div className="vac-grid">
           <div className="card vac-calendar">
-            <div className="cal-grid">
+            <div
+              className="cal-grid"
+              style={{
+                '--calendar-days': daysInMonth,
+                '--calendar-min-width': `${160 + daysInMonth * 18}px`,
+              }}
+            >
               <div className="cal-header-cell" style={{ textAlign: 'left', paddingLeft: 10 }}>Сотрудник</div>
               {days.map(d => (
                 <div key={d} className={'cal-header-cell ' + (isWeekend(d) ? 'weekend' : '')}>{d}</div>
@@ -132,7 +138,7 @@ function PageVacations() {
             </div>
           </div>
 
-          <div className="card">
+          <div className="card vac-pending-panel">
             <div className="card-head">
               <div className="card-title">На согласовании</div>
               <span className="tag warn">{pending.length}</span>
@@ -259,9 +265,10 @@ function AddVacationModal({ employees, lockedEmployeeId, onClose, onSave }) {
     : 0;
 
   const overBalance = balance && requestedDays > balance.remaining;
+  const dateOrderInvalid = Boolean(f.start_date && f.end_date && f.end_date < f.start_date);
 
   const employeeChosen = lockedEmployeeId || f.employee_id;
-  const valid = employeeChosen && f.start_date && f.end_date && requestedDays > 0;
+  const valid = employeeChosen && f.start_date && f.end_date && !dateOrderInvalid && requestedDays > 0;
 
   const submit = () => {
     if (!valid || saving) return;
@@ -308,9 +315,20 @@ function AddVacationModal({ employees, lockedEmployeeId, onClose, onSave }) {
           </div>
           <div className="field">
             <label>Дата окончания *</label>
-            <input type="date" value={f.end_date} onChange={e => setF({ ...f, end_date: e.target.value })} />
+            <input
+              type="date"
+              min={f.start_date || undefined}
+              value={f.end_date}
+              onChange={e => setF({ ...f, end_date: e.target.value })}
+            />
           </div>
         </div>
+
+        {dateOrderInvalid && (
+          <div className="wizard-error" style={{ marginTop: -8, marginBottom: 12 }}>
+            Дата окончания не может быть раньше даты начала.
+          </div>
+        )}
 
         {requestedDays > 0 && (
           <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: -8, marginBottom: 12 }}>

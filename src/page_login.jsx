@@ -25,14 +25,15 @@ function PageLogin({ onLogin }) {
         setLoading(false);
         return;
       }
-      window.SESSION = {
+      const session = {
         token: data.token,
         user: data.user,
         roles: data.roles || [],
         csrf: data.csrf,
         permissions: data.permissions || [],
       };
-      onLogin(window.SESSION);
+      setAppSession(session);
+      onLogin(session);
     } catch (err) {
       setError('Сервер недоступен');
       setLoading(false);
@@ -43,7 +44,7 @@ function PageLogin({ onLogin }) {
     <div className="login-screen">
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand">
-          <img src="logo.svg" alt="Логотип" className="brand-logo" style={{ maxWidth: 220 }} />
+          <BrandLogo className="login-logo" />
           <div className="brand-sub" style={{ marginTop: 4 }}>Вход в систему</div>
         </div>
 

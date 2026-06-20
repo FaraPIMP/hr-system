@@ -13,7 +13,16 @@ function userInitials(name) {
     .map(s => s[0]).join('').toUpperCase() || '?';
 }
 
-function Sidebar({ page, onNav, notifCount }) {
+function BrandLogo({ className = '' }) {
+  return (
+    <div className={'brand-logo-wrap ' + className} role="img" aria-label="Русский Свет">
+      <img src="logo.svg" alt="" className="brand-logo brand-logo-base" />
+      <img src="logo.svg" alt="" aria-hidden="true" className="brand-logo brand-logo-light-layer" />
+    </div>
+  );
+}
+
+function Sidebar({ page, onNav, notifCount, onLogout }) {
   const session = window.SESSION;
   const userName = (session && session.user && session.user.name) || 'Гость';
   const roles = (session && session.roles) || [];
@@ -21,7 +30,7 @@ function Sidebar({ page, onNav, notifCount }) {
 
   const allGroups = [
     { title: 'Главное', items: [
-      { id: 'dashboard', label: 'Дашборд', icon: 'dashboard', roles: ['admin', 'hr', 'manager'] },
+      { id: 'dashboard', label: hasRole('employee') && !hasRole('admin', 'hr', 'manager') ? 'Мой кабинет' : 'Дашборд', icon: 'dashboard', roles: ['admin', 'hr', 'manager', 'employee'] },
     ]},
     { title: 'Персонал', items: [
       { id: 'employees', label: 'Сотрудники', icon: 'users', roles: ['admin', 'hr', 'manager'] },
@@ -57,7 +66,7 @@ function Sidebar({ page, onNav, notifCount }) {
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
-        <img src="logo.svg" alt="Логотип" className="brand-logo" />
+        <BrandLogo />
         <div className="brand-sub">HR Контроль · Система управления</div>
       </div>
 
@@ -74,7 +83,7 @@ function Sidebar({ page, onNav, notifCount }) {
                   onClick={() => onNav(it.id)}
                 >
                   <span className="nav-icon"><Icon /></span>
-                  <span>{it.label}</span>
+                  <span className="nav-label">{it.label}</span>
                   {it.badge ? <span className="nav-badge">{it.badge}</span> : null}
                 </button>
               );
@@ -89,12 +98,15 @@ function Sidebar({ page, onNav, notifCount }) {
           <div className="user-name">{userName}</div>
           <div className="user-role">{roleLabel}</div>
         </div>
+        <button className="sidebar-logout" onClick={onLogout} title="Выйти" aria-label="Выйти">
+          <Ic.logout />
+        </button>
       </div>
     </aside>
   );
 }
 
-function Topbar({ title, search, setSearch, theme, toggleTheme, onBell, notifCount }) {
+function Topbar({ title, search, setSearch, theme, toggleTheme, onBell, notifCount, onLogout }) {
   return (
     <header className="topbar">
       <div className="page-title">{title}</div>
@@ -115,6 +127,9 @@ function Topbar({ title, search, setSearch, theme, toggleTheme, onBell, notifCou
         <Ic.bell />
         {notifCount > 0 && <span className="notif-dot" />}
       </button>
+      <button className="icon-btn mobile-logout" onClick={onLogout} title="Выйти" aria-label="Выйти">
+        <Ic.logout />
+      </button>
     </header>
   );
 }
@@ -133,3 +148,4 @@ function Spinner() {
 window.Sidebar = Sidebar;
 window.Topbar = Topbar;
 window.Spinner = Spinner;
+window.BrandLogo = BrandLogo;

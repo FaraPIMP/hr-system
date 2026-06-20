@@ -5,6 +5,8 @@ function PageAttendance({ search }) {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
 
   const canExport = hasRole('admin', 'hr');
+  const currentDate = new Date().toISOString().slice(0, 10);
+  const canMarkAttendance = date === currentDate;
 
   const load = (d) => {
     api.get('attendance?date=' + d).then(setRecords).catch(console.error);
@@ -121,21 +123,25 @@ function PageAttendance({ search }) {
               {r.status === 'online' && (
                 <>
                   <span className="tag pos">На месте</span>
-                  <button className="btn" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => {
-                    api.post('attendance/checkout', { attendance_id: r.attendanceId }).then(() => load(date));
-                  }}>Отметить уход</button>
+                  {canMarkAttendance && <button className="btn" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => {
+                    api.post('attendance/checkout', { attendance_id: r.attendanceId })
+                      .then(() => load(date))
+                      .catch(err => alert(err.error || 'Не удалось отметить уход'));
+                  }}>Отметить уход</button>}
                 </>
               )}
               {r.status === 'away' && <span className="tag warn">Ушёл</span>}
               {r.status === 'off' && (
                 <>
                   <span className="tag">Не отмечался</span>
-                  <button className="btn primary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => {
+                  {canMarkAttendance && <button className="btn primary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => {
                     const now = new Date();
                     const scheduleStart = new Date(now); scheduleStart.setHours(9, 0, 0, 0);
                     const isLate = now > scheduleStart;
-                    api.post('attendance/checkin', { employee_id: r.employeeId, is_late: isLate }).then(() => load(date));
-                  }}>Отметить приход</button>
+                    api.post('attendance/checkin', { employee_id: r.employeeId, is_late: isLate })
+                      .then(() => load(date))
+                      .catch(err => alert(err.error || 'Не удалось отметить приход'));
+                  }}>Отметить приход</button>}
                 </>
               )}
             </div>
